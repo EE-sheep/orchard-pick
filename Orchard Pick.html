@@ -1,0 +1,658 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Orchard Pick</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: full-bleed black stage with a letterboxed 1920x1080 canvas; settings drawer slides in from the right. Single dark look by design. */
+:root{
+  --bg:#000;
+  --panel:#0e100c;
+  --panel-2:#181b15;
+  --line:#2b3026;
+  --fg:#eef1e4;
+  --muted:#9ba390;
+  --accent:#ffd66b;
+  --display:'Fredoka','Trebuchet MS',system-ui,sans-serif;
+  --body:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);overflow:hidden;font-family:var(--body)}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+
+.gear{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:5;
+  font:600 14px/1 var(--body);color:var(--fg);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;padding:10px 16px;cursor:pointer}
+.gear:hover{background:rgba(255,255,255,.13)}
+.gear:focus-visible,.drawer :focus-visible,.start button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);z-index:6;background:var(--panel);border-left:1px solid var(--line);
+  transform:translateX(100%);transition:transform .22s ease;overflow-y:auto;
+  padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-bottom,0px));
+  padding-left:20px;padding-right:max(20px,env(safe-area-inset-right,0px));box-sizing:border-box}
+.drawer.open{transform:none}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+.drawer header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.drawer h2{font:600 22px/1.1 var(--display);margin:0}
+.drawer h3{font:600 12px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.close{background:none;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 10px;cursor:pointer;font:600 13px var(--body)}
+.stack{display:flex;flex-direction:column;gap:12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{font:600 13px var(--body);color:var(--muted);background:none;border:0;border-radius:7px;padding:9px 6px;cursor:pointer}
+.seg button.on{background:var(--fg);color:#0e100c}
+.hint{font-size:12.5px;line-height:1.45;color:var(--muted);margin:0}
+.slider{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;font-size:13.5px}
+.slider output{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px}
+.slider input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.file{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;font-size:13.5px;min-width:0}
+.file .lbl{display:flex;align-items:center;gap:8px;min-width:0}
+.file .name{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 8px var(--c)}
+.pickfile{position:relative;font:600 12.5px var(--body);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;white-space:nowrap}
+.pickfile:hover{border-color:var(--muted)}
+.pickfile input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pickfile:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.x{font:600 12px var(--body);color:var(--muted);background:none;border:0;cursor:pointer;padding:6px 4px}
+.check{display:flex;gap:10px;align-items:center;font-size:13.5px;cursor:pointer}
+.check input{accent-color:var(--accent);width:16px;height:16px}
+select,textarea{font:13px var(--body);color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea{width:100%;box-sizing:border-box;height:90px;font:11.5px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:600 13px var(--body);color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;font-size:13.5px;align-items:center}
+kbd{font:600 12px ui-monospace,Menlo,monospace;background:var(--panel-2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 6px}
+
+.start{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:rgba(0,0,0,.72);padding-inline:16px}
+.card{max-width:520px;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px 26px;box-sizing:border-box;text-align:left}
+.card h1{font:700 44px/1 var(--display);margin:0 0 6px;letter-spacing:-.01em;text-wrap:balance}
+.card p{margin:0 0 18px;color:var(--muted);line-height:1.5}
+.who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.who div{display:flex;align-items:center;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
+.who b{font:600 18px var(--display);color:var(--c)}
+.start button{font:600 20px var(--display);color:#0e100c;background:var(--accent);border:0;border-radius:12px;padding:14px 28px;cursor:pointer;width:100%}
+@media (max-width:460px){.who{grid-template-columns:1fr}.card h1{font-size:36px}}
+</style>
+
+<canvas id="game" tabindex="0" aria-label="Fruit picking game"></canvas>
+<button class="gear" id="gear" aria-expanded="false" aria-controls="drawer">Settings</button>
+
+<div class="start" id="start">
+  <div class="card">
+    <h1>Orchard Pick</h1>
+    <p>Move your target near a fruit. It snaps on by itself. Press your button to pick it.</p>
+    <button id="startBtn">Start picking</button>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="Settings">
+  <header><h2>Settings</h2><button class="close" id="closeDrawer">Close</button></header>
+
+  <h3>Kid-friendly helpers</h3>
+  <div class="stack">
+    <div class="seg" role="group" aria-label="Target movement">
+      <button id="modeMagnet" data-mode="magnet">Free + magnet</button>
+      <button id="modeHop" data-mode="hop">Hop fruit to fruit</button>
+    </div>
+    <p class="hint" id="modeHint"></p>
+    <div class="slider"><label for="s-snap">Magnet range</label><output id="o-snap"></output><input type="range" id="s-snap" min="0" max="320" step="10"></div>
+    <div class="slider"><label for="s-pull">Magnet strength</label><output id="o-pull"></output><input type="range" id="s-pull" min="2" max="24" step="1"></div>
+    <div class="slider"><label for="s-pick">Button forgiveness</label><output id="o-pick"></output><input type="range" id="s-pick" min="40" max="300" step="10"></div>
+    <div class="slider"><label for="s-breakDelay">Stickiness (hold to leave)</label><output id="o-breakDelay"></output><input type="range" id="s-breakDelay" min="0" max="0.6" step="0.02"></div>
+    <div class="slider"><label for="s-speed">Target speed</label><output id="o-speed"></output><input type="range" id="s-speed" min="250" max="1200" step="25"></div>
+    <div class="slider"><label for="s-shift">Fruit moves after pick</label><output id="o-shift"></output><input type="range" id="s-shift" min="0" max="250" step="10"></div>
+    <div class="slider"><label for="s-respawn">New fruit after</label><output id="o-respawn"></output><input type="range" id="s-respawn" min="0.3" max="6" step="0.1"></div>
+  </div>
+
+  <h3>Target images</h3>
+  <div class="stack" id="imgRows"></div>
+  <div class="stack" style="margin-top:12px">
+    <div class="slider"><label for="s-fruitSize">Fruit size</label><output id="o-fruitSize"></output><input type="range" id="s-fruitSize" min="60" max="220" step="2"></div>
+    <div class="slider"><label for="s-targetSize">Target size</label><output id="o-targetSize"></output><input type="range" id="s-targetSize" min="80" max="300" step="5"></div>
+    <label class="check"><input type="checkbox" id="c-badges"> Show player numbers on targets</label>
+  </div>
+
+  <h3>Pick effect (MP4)</h3>
+  <div class="stack" id="vidRows"></div>
+  <div class="stack" style="margin-top:12px">
+    <div class="slider"><label for="s-effectSize">Effect size</label><output id="o-effectSize"></output><input type="range" id="s-effectSize" min="120" max="700" step="10"></div>
+    <label class="check" for="blend" style="justify-content:space-between">Black background removal
+      <select id="blend"><option value="screen">On (screen blend)</option><option value="normal">Off (video has alpha)</option></select>
+    </label>
+    <p class="hint">Export your effect on pure black. With removal on, black turns invisible and only the glow shows. With no video, a built-in sparkle plays instead.</p>
+  </div>
+
+  <h3>Fruit spots</h3>
+  <div class="stack">
+    <label class="check"><input type="checkbox" id="c-edit"> Edit spots on screen</label>
+    <label class="check" for="editType" style="justify-content:space-between">New spot fruit
+      <select id="editType"><option value="apple">Apple</option><option value="pear">Pear</option><option value="orange">Orange</option></select>
+    </label>
+    <p class="hint">Click empty space to add a spot. Drag a spot to move it. Right-click or double-click a spot to delete it.</p>
+    <div class="btns"><button class="btn" id="copyLayout">Copy layout</button><button class="btn" id="resetLayout">Reset layout</button></div>
+    <textarea id="layoutJson" readonly aria-label="Layout JSON"></textarea>
+  </div>
+
+  <h3>Game</h3>
+  <div class="btns"><button class="btn" id="resetScores">Reset scores</button><button class="btn" id="resetSettings">Reset settings</button></div>
+</aside>
+
+<script>
+(() => {
+const W = 1920, H = 1080, GROUND = 960;
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- settings ---------- */
+const DEFAULTS = { mode:'magnet', speed:650, snap:90, pull:5, pick:95, breakDelay:0.08, respawn:1.2, shift:150,
+  fruitSize:118, targetSize:175, effectSize:340, blend:'screen', badges:true };
+const settings = Object.assign({}, DEFAULTS, store.get('op.settings', {}));
+if (!store.get('op.v2', false)) { settings.respawn = DEFAULTS.respawn; store.set('op.v2', true); store.set('op.settings', settings); }
+if (!store.get('op.v3', false)) { ['snap','pull','pick','breakDelay','shift'].forEach(k => settings[k] = DEFAULTS[k]); store.set('op.v3', true); store.set('op.settings', settings); }
+const saveSettings = () => store.set('op.settings', settings);
+
+/* ---------- players ---------- */
+const PLAYERS = [
+  { color:'#FFD66B', keys:{up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',pick:'Space'}, label:['↑ ↓ ← →','Space'] },
+  { color:'#8FDCFF', keys:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',pick:'KeyE'}, label:['W A S D','E'] },
+  { color:'#DDF283', keys:{up:'KeyI',down:'KeyK',left:'KeyJ',right:'KeyL',pick:'KeyO'}, label:['I J K L','O'] },
+  { color:'#F4A6EE', keys:{up:'KeyT',down:'KeyG',left:'KeyF',right:'KeyH',pick:'KeyY'}, label:['T F G H','Y'] },
+];
+const START_POS = [[380,780],[760,780],[1160,780],[1540,780]];
+const players = PLAYERS.map((d, i) => ({ ...d, i, x:START_POS[i][0], y:START_POS[i][1], lock:null, hold:0, cool:0, pop:0,
+  wobble:0, score:0, prevPick:false, hopT:0, wasActive:false, ignore:null, ignoreT:0, lockFx:0, nx:0, ny:0 }));
+
+/* ---------- fruit spots ---------- */
+let uid = 0;
+const mkSpot = (x, y, type) => ({ id:++uid, x, y, hx:x, hy:y, type, state:'ready', t:0, pickT:0, scale:1, fx:0, fy:0, vx:0, vy:0,
+  rot:0, vr:0, alpha:1, bounced:false, land:0, sway:Math.random()*6.28 });
+// Three of each fruit, laid out like the reference: one on top, two lower on each side.
+const cluster = (cx, type) => [{x:cx,y:280,type},{x:cx-150,y:470,type},{x:cx+150,y:470,type}];
+const DEFAULT_LAYOUT = [...cluster(400,'orange'), ...cluster(960,'apple'), ...cluster(1520,'pear')];
+let spots = (store.get('op.layout4', null) || (store.get('op.layout3', null) || DEFAULT_LAYOUT).map(s => ({ ...s, type:s.type === 'peach' ? 'orange' : s.type }))).map(s => mkSpot(s.x, s.y, s.type));
+const layoutData = () => spots.map(s => ({ x:Math.round(s.hx), y:Math.round(s.hy), type:s.type }));
+function saveLayout() { store.set('op.layout4', layoutData()); $('layoutJson').value = JSON.stringify(layoutData(), null, 1); }
+
+/* ---------- assets ---------- */
+// Fruit images load from files sitting in the same folder as this page. A drawn placeholder shows if a file is missing.
+const FRUIT_FILES = { apple:'ac apple.png', pear:'ac pear.png', orange:'ac orange.png' };
+const custom = { fruit:{ apple:null, pear:null, orange:null }, target:[null,null,null,null] };
+Object.entries(FRUIT_FILES).forEach(([t, file]) => { const im = new Image(); im.onload = () => custom.fruit[t] = im; im.src = encodeURI(file); });
+// Each player's basket, in player order (yellow, blue, green, pink). A picked PNG overrides it; the drawn target shows if a file is missing.
+const TARGET_FILES = ['basket icon orange.png', 'basket icon blue.png', 'basket icon green.png', 'basket icon pink.png'];
+const baskets = [null,null,null,null];
+// The basket sits under the fruit rather than over it, so a picked fruit looks like it's in the basket
+const BASKET_SCALE = 1.35;   // basket size × the Target size setting
+const BASKET_DROP = 0.3;     // how far the basket hangs below the fruit's centre, × the basket's size (0 = centred on it)
+TARGET_FILES.forEach((file, i) => { const im = new Image(); im.onload = () => baskets[i] = im; im.src = encodeURI(file); });
+const videos = { all:null, p:[null,null,null,null] };
+
+function sprite(draw) { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); return c; }
+const sprites = {
+  apple: sprite(c => {
+    const g = c.createRadialGradient(96,104,8,128,140,124);
+    g.addColorStop(0,'#ff8f78'); g.addColorStop(.38,'#e2262c'); g.addColorStop(1,'#760a12');
+    c.fillStyle = g; c.beginPath(); c.moveTo(128,78);
+    c.bezierCurveTo(170,48,232,70,226,140); c.bezierCurveTo(222,200,180,236,150,226);
+    c.bezierCurveTo(138,222,118,222,106,226); c.bezierCurveTo(76,236,34,200,30,140);
+    c.bezierCurveTo(24,70,86,48,128,78); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(84,116,15,26,-.5,0,7); c.fill();
+    c.strokeStyle = '#5a3418'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(128,84); c.quadraticCurveTo(124,52,140,28); c.stroke();
+    c.fillStyle = '#4f9a2c'; c.beginPath(); c.moveTo(138,52); c.quadraticCurveTo(170,22,204,38); c.quadraticCurveTo(174,68,138,52); c.fill();
+  }),
+  pear: sprite(c => {
+    const g = c.createRadialGradient(100,140,8,128,160,130);
+    g.addColorStop(0,'#f4fb9e'); g.addColorStop(.45,'#a8d83e'); g.addColorStop(1,'#4c861a');
+    c.fillStyle = g; c.beginPath(); c.moveTo(128,50);
+    c.bezierCurveTo(160,50,166,90,174,112); c.bezierCurveTo(224,140,228,234,128,238);
+    c.bezierCurveTo(28,234,32,140,82,112); c.bezierCurveTo(90,90,96,50,128,50); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(96,158,13,30,-.3,0,7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.22)';
+    [[150,120],[170,170],[120,200],[160,210],[140,150],[110,130]].forEach(([x,y]) => { c.beginPath(); c.arc(x,y,3.5,0,7); c.fill(); });
+    c.strokeStyle = '#5a3418'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(128,56); c.quadraticCurveTo(130,34,142,18); c.stroke();
+  }),
+  orange: sprite(c => {
+    const g = c.createRadialGradient(96,100,8,128,140,124);
+    g.addColorStop(0,'#ffd9a0'); g.addColorStop(.45,'#ff9a1f'); g.addColorStop(1,'#d9620a');
+    c.fillStyle = g; c.beginPath(); c.arc(128,144,96,0,7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.ellipse(86,112,16,24,-.5,0,7); c.fill();
+    c.fillStyle = '#5f9e33'; c.beginPath(); c.moveTo(132,54); c.quadraticCurveTo(160,26,192,36); c.quadraticCurveTo(166,64,132,54); c.fill();
+  }),
+};
+
+/* ---------- input ---------- */
+const keys = new Set();
+const GAME_CODES = new Set(PLAYERS.flatMap(p => Object.values(p.keys)));
+const isField = el => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName);
+addEventListener('keydown', e => {
+  if (e.code === 'Escape') { setDrawer(false); return; }
+  if (isField(e.target)) return;
+  if (GAME_CODES.has(e.code)) { e.preventDefault(); keys.add(e.code); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let pads = [];
+function readInput(p) {
+  let x = 0, y = 0, pick = false; const k = p.keys;
+  if (keys.has(k.left)) x -= 1; if (keys.has(k.right)) x += 1;
+  if (keys.has(k.up)) y -= 1; if (keys.has(k.down)) y += 1;
+  if (keys.has(k.pick)) pick = true;
+  const gp = pads[p.i];
+  if (gp) {
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (Math.hypot(ax, ay) > 0.35) { x += ax; y += ay; }
+    const b = n => gp.buttons[n] && gp.buttons[n].pressed;
+    if (b(14)) x -= 1; if (b(15)) x += 1; if (b(12)) y -= 1; if (b(13)) y += 1;
+    if (b(0) || b(1) || b(2) || b(3)) pick = true;
+  }
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  return { x, y, pick, m: Math.min(1, m) };
+}
+
+/* ---------- helpers ---------- */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function approach(p, tx, ty, rate, dt) { const k = 1 - Math.exp(-rate * dt); p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
+function easeOutBack(t) { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+function nearest(x, y, radius, skip, ok) {
+  let best = null, bd = radius;
+  for (const s of spots) { if (s === skip || !ok(s)) continue; const d = Math.hypot(s.x - x, s.y - y); if (d <= bd) { bd = d; best = s; } }
+  return best;
+}
+const isReady = s => s.state === 'ready';
+const isSnappable = s => s.state === 'ready' || s.state === 'growing';
+
+/* ---------- game logic ---------- */
+let started = false, editMode = false, time = 0;
+const effects = [];
+const drops = []; // falling fruit, separate from its spot so the spot can regrow right away
+
+function pickSpot(s, p) {
+  drops.push({ type:s.type, fx:s.x, fy:s.y, vx:(Math.random() - .5) * 160, vy:-320, rot:0,
+    vr:(Math.random() - .5) * 6, alpha:1, bounced:false, land:0 });
+  s.state = 'empty'; s.pickT = 0;
+  players.forEach(q => { if (q.lock === s) { q.lock = null; q.hold = 0; } });
+  p.score++; p.pop = 1;
+  spawnEffect(s.x, s.y, p);
+}
+
+function spawnEffect(x, y, p) {
+  const url = videos.p[p.i] || videos.all;
+  if (url) {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    const fx = { kind:'video', x, y, v, t:0, done:false };
+    v.addEventListener('ended', () => fx.done = true);
+    v.addEventListener('error', () => fx.done = true);
+    v.play().catch(() => fx.done = true);
+    effects.push(fx);
+  } else {
+    effects.push({ kind:'burst', x, y, color:p.color, t:0,
+      parts: Array.from({ length:14 }, (_, k) => ({ a:k / 14 * 6.283 + Math.random() * .3, sp:240 + Math.random() * 280, s:7 + Math.random() * 9 })) });
+  }
+}
+
+function hopTarget(from, dx, dy, cur) {
+  let best = null, bs = Infinity; const dm = Math.hypot(dx, dy);
+  for (const s of spots) {
+    if (s === cur) continue;
+    const vx = s.x - from.x, vy = s.y - from.y, d = Math.hypot(vx, vy);
+    if (d < 1) continue;
+    const cos = (vx * dx + vy * dy) / (d * dm);
+    if (cos < 0.35) continue;
+    const score = d * (1 + (1 - cos) * 2.5) + (isReady(s) ? 0 : 260);
+    if (score < bs) { bs = score; best = s; }
+  }
+  return best;
+}
+
+function updatePlayer(p, dt) {
+  const inp = (started && !editMode) ? readInput(p) : { x:0, y:0, pick:false, m:0 };
+  p.cool = Math.max(0, p.cool - dt); p.pop = Math.max(0, p.pop - dt * 3);
+  p.wobble = Math.max(0, p.wobble - dt * 2.5); p.ignoreT = Math.max(0, p.ignoreT - dt);
+  if (p.lock && !spots.includes(p.lock)) p.lock = null;
+  const moving = inp.m > 0.2;
+  let nudge = 0;
+
+  if (settings.mode === 'hop') {
+    const active = inp.m > 0.5;
+    if (active) {
+      const go = () => { const n = hopTarget(p.lock || p, inp.x, inp.y, p.lock); if (n) p.lock = n; };
+      if (!p.wasActive) { go(); p.hopT = 0.38; }
+      else { p.hopT -= dt; if (p.hopT <= 0) { go(); p.hopT = 0.24; } }
+    }
+    p.wasActive = active;
+    if (!p.lock) p.lock = nearest(p.x, p.y, Infinity, null, () => true);
+    if (p.lock) approach(p, p.lock.x, p.lock.y, 14, dt);
+  } else {
+    if (p.lock) {
+      if (moving) {
+        p.hold += dt; nudge = settings.breakDelay > 0 ? Math.min(1, p.hold / settings.breakDelay) : 1;
+        if (p.hold >= settings.breakDelay) { p.ignore = p.lock; p.ignoreT = 0.4; p.lock = null; p.hold = 0; nudge = 0; }
+      } else p.hold = 0;
+    }
+    if (p.lock) approach(p, p.lock.x, p.lock.y, 16, dt);
+    else {
+      p.x += inp.x * settings.speed * dt; p.y += inp.y * settings.speed * dt;
+      const s = nearest(p.x, p.y, settings.snap, p.ignoreT > 0 ? p.ignore : null, isSnappable);
+      if (s) {
+        approach(p, s.x, s.y, settings.pull * (moving ? 0.3 : 1), dt);
+        if (!moving && dist(p, s) < 30) { p.lock = s; p.hold = 0; }
+      }
+    }
+  }
+  p.x = clamp(p.x, 40, W - 40); p.y = clamp(p.y, 40, GROUND - 40);
+  p.nx += (inp.x * nudge * 22 - p.nx) * Math.min(1, dt * 14);
+  p.ny += (inp.y * nudge * 22 - p.ny) * Math.min(1, dt * 14);
+
+  const pressed = inp.pick && !p.prevPick; p.prevPick = inp.pick;
+  if (pressed && p.cool <= 0) {
+    p.cool = 0.3;
+    const s = (p.lock && isReady(p.lock) && dist(p, p.lock) <= settings.pick) ? p.lock : nearest(p.x, p.y, settings.pick, null, isReady);
+    if (s) pickSpot(s, p); else p.wobble = 1;
+  }
+  const onFruit = p.lock && isReady(p.lock) && dist(p, p.lock) < 24 ? 1 : 0;
+  p.lockFx += (onFruit - p.lockFx) * Math.min(1, dt * 10);
+}
+
+function updateDrop(s, dt) {
+  s.vy += 2600 * dt; s.fx += s.vx * dt; s.fy += s.vy * dt; s.rot += s.vr * dt;
+  const floor = GROUND - settings.fruitSize * 0.4;
+  if (s.fy >= floor) {
+    s.fy = floor;
+    if (!s.bounced) { s.bounced = true; s.vy = -s.vy * 0.32; s.vx *= 0.6; s.vr *= 0.5; }
+    else { s.vy = 0; s.vx *= 0.9; s.vr *= 0.9; }
+  }
+  if (s.bounced) { s.land += dt; if (s.land > 0.3) s.alpha = Math.max(0, 1 - (s.land - 0.3) / 0.35); }
+}
+
+// Regrow the fruit a little away from where it was picked (around its home spot), avoiding other fruit.
+function moveSpot(s) {
+  if (!settings.shift) return;
+  // Try to land outside the magnet range of where it was, so a target parked on the old spot doesn't get it for free.
+  const want = Math.min(settings.shift, settings.snap + 30);
+  let best = null, bestScore = -Infinity;
+  for (let k = 0; k < 16; k++) {
+    const a = Math.random() * 6.283, d = settings.shift * (0.5 + Math.random() * 0.5);
+    const x = clamp(s.hx + Math.cos(a) * d, 60, W - 60), y = clamp(s.hy + Math.sin(a) * d, 60, GROUND - 120);
+    let gap = Infinity;
+    for (const o of spots) if (o !== s) gap = Math.min(gap, Math.hypot(o.x - x, o.y - y));
+    const moved = Math.hypot(x - s.x, y - s.y);
+    const score = (moved >= want ? 1000 : moved) + Math.min(gap, settings.fruitSize * 1.2);
+    if (score > bestScore) { bestScore = score; best = { x, y }; }
+  }
+  if (best) { s.x = best.x; s.y = best.y; }
+}
+
+function updateSpot(s, dt) {
+  if (s.state === 'empty') {
+    s.pickT += dt;
+    if (s.pickT >= settings.respawn) { moveSpot(s); s.state = 'growing'; s.t = 0; s.scale = 0; }
+  } else if (s.state === 'growing') {
+    s.t += dt; s.scale = easeOutBack(Math.min(1, s.t / 0.6));
+    if (s.t >= 0.6) { s.state = 'ready'; s.scale = 1; }
+  }
+}
+
+function update(dt) {
+  pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+  spots.forEach(s => updateSpot(s, dt));
+  for (let i = drops.length - 1; i >= 0; i--) { updateDrop(drops[i], dt); if (drops[i].alpha <= 0) drops.splice(i, 1); }
+  players.forEach(p => updatePlayer(p, dt));
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const fx = effects[i]; fx.t += dt;
+    if (fx.kind === 'burst' && fx.t > 0.9) fx.done = true;
+    if (fx.kind === 'video' && fx.t > 8) fx.done = true;
+    if (fx.done) { if (fx.v) { fx.v.pause(); fx.v.removeAttribute('src'); fx.v.load(); } effects.splice(i, 1); }
+  }
+}
+
+/* ---------- drawing ---------- */
+const view = { s:1, ox:0, oy:0 };
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+  view.s = Math.min(innerWidth / W, innerHeight / H);
+  view.ox = (innerWidth - W * view.s) / 2; view.oy = (innerHeight - H * view.s) / 2;
+}
+addEventListener('resize', resize); resize();
+
+function drawFit(src, size) {
+  const w = src.naturalWidth || src.videoWidth || src.width, h = src.naturalHeight || src.videoHeight || src.height;
+  if (!w || !h) return;
+  const k = size / Math.max(w, h);
+  ctx.drawImage(src, -w * k / 2, -h * k / 2, w * k, h * k);
+}
+function drawFruit(type, x, y, rot, alpha, scale) {
+  const src = custom.fruit[type] || sprites[type];
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(scale, scale);
+  drawFit(src, settings.fruitSize); ctx.restore();
+}
+
+function drawTarget(p) {
+  const size = settings.targetSize;
+  const pulse = p.lockFx * (0.05 * Math.sin(time * 6) + 0.04) + p.pop * 0.28;
+  const wob = Math.sin(time * 42) * 10 * p.wobble;
+  ctx.save();
+  ctx.translate(p.x + p.nx + wob, p.y + p.ny);
+  ctx.scale(1 + pulse, 1 + pulse);
+  const img = custom.target[p.i] || baskets[p.i], basket = !custom.target[p.i] && !!baskets[p.i];
+  let bx = size * 0.34, by = -size * 0.34;   // where the player-number badge goes
+  if (basket) {
+    const bs = size * BASKET_SCALE, drop = bs * BASKET_DROP;
+    if (p.lockFx > 0.05) { ctx.shadowColor = p.color; ctx.shadowBlur = 30 * p.lockFx; }
+    ctx.translate(0, drop); drawFit(img, bs); ctx.translate(0, -drop);
+    ctx.shadowBlur = 0;
+    bx = bs * 0.45; by = drop - bs * 0.2;   // on the right end of the rim
+  } else if (img) {
+    if (p.lockFx > 0.05) { ctx.shadowColor = p.color; ctx.shadowBlur = 30 * p.lockFx; }
+    drawFit(img, size);
+    ctx.shadowBlur = 0;
+  } else {
+    const r = size * 0.33;
+    ctx.lineCap = 'round'; ctx.strokeStyle = p.color; ctx.shadowColor = p.color;
+    ctx.shadowBlur = 12 + 22 * p.lockFx;
+    ctx.lineWidth = size * 0.045; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke();
+    ctx.lineWidth = size * 0.04;
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); ctx.lineTo(Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); ctx.stroke();
+    }
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = size * 0.013;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke();
+  }
+  if (settings.badges) {
+    const br = size * 0.1;
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(bx, by, br, 0, 7); ctx.fill();
+    ctx.fillStyle = '#0e100c'; ctx.font = `700 ${Math.round(br * 1.3)}px Fredoka, 'Trebuchet MS', sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.i + 1, bx, by + 1);
+  }
+  ctx.restore();
+}
+
+function drawEffects() {
+  for (const fx of effects) {
+    ctx.save();
+    if (fx.kind === 'video') {
+      if (fx.v.readyState >= 2) {
+        ctx.globalCompositeOperation = settings.blend === 'screen' ? 'screen' : 'source-over';
+        ctx.translate(fx.x, fx.y); drawFit(fx.v, settings.effectSize);
+      }
+    } else {
+      const t = fx.t / 0.9;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = fx.color; ctx.lineWidth = 10 * (1 - t) + 2;
+      ctx.shadowColor = fx.color; ctx.shadowBlur = 24;
+      ctx.beginPath(); ctx.arc(fx.x, fx.y, 40 + t * settings.effectSize * 0.45, 0, 7); ctx.stroke();
+      ctx.fillStyle = fx.color;
+      for (const pt of fx.parts) {
+        const d = pt.sp * fx.t * (1 - t * 0.45);
+        const x = fx.x + Math.cos(pt.a) * d, y = fx.y + Math.sin(pt.a) * d + 120 * fx.t * fx.t;
+        star(x, y, pt.s * (1 - t * 0.6), fx.t * 4 + pt.a);
+      }
+    }
+    ctx.restore();
+  }
+}
+function star(x, y, r, rot) {
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) { const a = rot + k * Math.PI / 4, rr = k % 2 ? r * 0.32 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+function drawHud() {
+  const bw = 330, bh = 72, gap = 22, total = bw * 4 + gap * 3, y = H - bh - 22;
+  players.forEach((p, i) => {
+    const x = (W - total) / 2 + i * (bw + gap);
+    ctx.save();
+    roundRect(x, y, bw, bh, 18); ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
+    ctx.strokeStyle = p.color; ctx.globalAlpha = 0.45; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = p.color; ctx.lineWidth = 4; ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(x + 40, y + bh / 2, 15, 0, 7); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#eef1e4'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.font = "600 28px Fredoka, 'Trebuchet MS', sans-serif"; ctx.fillText('Player ' + (i + 1), x + 70, y + 46);
+    ctx.textAlign = 'right'; ctx.fillStyle = p.color; ctx.font = "700 40px Fredoka, 'Trebuchet MS', sans-serif";
+    ctx.fillText(p.score, x + bw - 22, y + 50);
+    ctx.restore();
+  });
+}
+
+function drawEditGuides() {
+  ctx.save();
+  ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.55)';
+  ctx.font = "600 18px Nunito, system-ui, sans-serif"; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.75)';
+  spots.forEach((s, i) => {
+    ctx.beginPath(); ctx.arc(s.x, s.y, settings.fruitSize * 0.55, 0, 7); ctx.stroke();
+    ctx.fillText(i + 1, s.x, s.y - settings.fruitSize * 0.6 - 8);
+  });
+  ctx.setLineDash([]);
+  ctx.font = "600 24px Fredoka, 'Trebuchet MS', sans-serif"; ctx.fillStyle = '#FFD66B';
+  ctx.fillText('Editing spots: click to add, drag to move, right-click or double-click to delete', W / 2, 48);
+  ctx.restore();
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.ox * dpr, view.oy * dpr);
+
+  for (const s of spots) {
+    if (s.state === 'ready' || editMode) drawFruit(s.type, s.x, s.y, Math.sin(time * 1.6 + s.sway) * 0.04, 1, 1);
+    else if (s.state === 'growing') drawFruit(s.type, s.x, s.y, 0, 1, Math.max(0.01, s.scale));
+    else if (s.state === 'empty') { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7); ctx.fill(); }
+  }
+  if (!editMode) for (const d of drops) drawFruit(d.type, d.fx, d.fy, d.rot, d.alpha, 1);
+  if (editMode) drawEditGuides();
+  drawEffects();
+  players.forEach(drawTarget);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  update(dt); render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- spot editing ---------- */
+function toLogical(e) { const r = cv.getBoundingClientRect(); return { x:(e.clientX - r.left - view.ox) / view.s, y:(e.clientY - r.top - view.oy) / view.s }; }
+const hitSpot = pt => nearest(pt.x, pt.y, settings.fruitSize * 0.55, null, () => true);
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  cv.focus();
+  if (!editMode) return;
+  const pt = toLogical(e), s = hitSpot(pt);
+  if (e.button === 2) { if (s) removeSpot(s); return; }
+  if (s) drag = s; else { const n = mkSpot(clamp(pt.x, 40, W - 40), clamp(pt.y, 40, GROUND - 40), $('editType').value); spots.push(n); drag = n; saveLayout(); }
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => { if (!drag) return; const pt = toLogical(e); drag.x = drag.hx = clamp(pt.x, 40, W - 40); drag.y = drag.hy = clamp(pt.y, 40, GROUND - 40); });
+cv.addEventListener('pointerup', () => { if (drag) { drag = null; saveLayout(); } });
+cv.addEventListener('dblclick', e => { if (!editMode) return; const s = hitSpot(toLogical(e)); if (s) removeSpot(s); });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+function removeSpot(s) { spots = spots.filter(x => x !== s); players.forEach(p => { if (p.lock === s) p.lock = null; }); saveLayout(); }
+
+/* ---------- settings UI ---------- */
+const drawer = $('drawer'), gear = $('gear');
+function setDrawer(open) {
+  drawer.classList.toggle('open', open); gear.setAttribute('aria-expanded', open);
+  if (!open) { if (document.activeElement && drawer.contains(document.activeElement)) document.activeElement.blur(); cv.focus(); }
+}
+gear.onclick = () => setDrawer(!drawer.classList.contains('open'));
+$('closeDrawer').onclick = () => setDrawer(false);
+
+const FORMAT = { snap:v => v ? v + ' px' : 'Off', pull:v => v, pick:v => v + ' px', breakDelay:v => Math.round(v * 1000) + ' ms',
+  speed:v => v + ' px/s', respawn:v => v + ' s', shift:v => v ? 'up to ' + v + ' px' : 'Off', fruitSize:v => v + ' px', targetSize:v => v + ' px', effectSize:v => v + ' px' };
+Object.keys(FORMAT).forEach(k => {
+  const el = $('s-' + k), out = $('o-' + k);
+  const sync = () => { out.textContent = FORMAT[k](settings[k]); };
+  el.value = settings[k]; sync();
+  el.addEventListener('input', () => { settings[k] = parseFloat(el.value); sync(); saveSettings(); });
+});
+function syncMode() {
+  $('modeMagnet').classList.toggle('on', settings.mode === 'magnet');
+  $('modeHop').classList.toggle('on', settings.mode === 'hop');
+  $('modeHint').textContent = settings.mode === 'hop'
+    ? 'Each push of the stick jumps the target straight to the next fruit in that direction. Easiest for the youngest players.'
+    : 'Targets move freely and get pulled onto nearby fruit, then stay stuck until the stick is held for a moment.';
+  ['s-snap','s-pull','s-breakDelay','s-speed'].forEach(id => $(id).disabled = settings.mode === 'hop');
+}
+[$('modeMagnet'), $('modeHop')].forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; players.forEach(p => p.lock = null); syncMode(); saveSettings(); });
+syncMode();
+$('blend').value = settings.blend; $('blend').onchange = e => { settings.blend = e.target.value; saveSettings(); };
+$('c-badges').checked = settings.badges; $('c-badges').onchange = e => { settings.badges = e.target.checked; saveSettings(); };
+$('c-edit').onchange = e => { editMode = e.target.checked; if (editMode) spots.forEach(s => { s.state = 'ready'; s.scale = 1; s.x = s.hx; s.y = s.hy; }); };
+$('resetLayout').onclick = () => { spots = DEFAULT_LAYOUT.map(s => mkSpot(s.x, s.y, s.type)); players.forEach(p => p.lock = null); saveLayout(); };
+$('copyLayout').onclick = () => {
+  const ta = $('layoutJson'), btn = $('copyLayout');
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy layout', 1400); };
+  try { navigator.clipboard.writeText(ta.value).then(done, () => { ta.focus(); ta.select(); }); } catch (err) { ta.focus(); ta.select(); }
+};
+$('resetScores').onclick = () => players.forEach(p => p.score = 0);
+$('resetSettings').onclick = () => {
+  Object.assign(settings, DEFAULTS); saveSettings();
+  Object.keys(FORMAT).forEach(k => { $('s-' + k).value = settings[k]; $('o-' + k).textContent = FORMAT[k](settings[k]); });
+  $('blend').value = settings.blend; $('c-badges').checked = settings.badges; syncMode();
+};
+saveLayout();
+
+/* file pickers */
+function fileRow(container, { label, color, accept, btn, onFile, onClear, none = 'Placeholder' }) {
+  const row = document.createElement('div'); row.className = 'file';
+  const id = 'f' + Math.random().toString(36).slice(2, 8);
+  row.innerHTML = `<span class="lbl"><i class="sw" style="--c:${color}"></i><span style="min-width:0">${label}<span class="name">${none}</span></span></span>
+    <label class="pickfile">${btn}<input type="file" id="${id}" accept="${accept}"></label><button class="x" hidden>Clear</button>`;
+  const name = row.querySelector('.name'), clear = row.querySelector('.x'), input = row.querySelector('input');
+  input.addEventListener('change', () => {
+    const f = input.files[0]; if (!f) return;
+    onFile(URL.createObjectURL(f), () => { name.textContent = f.name; clear.hidden = false; }, () => { name.textContent = 'Could not open that file'; });
+    input.value = '';
+  });
+  clear.onclick = () => { onClear(); name.textContent = none; clear.hidden = true; };
+  container.appendChild(row);
+}
+function loadImage(url, ok, bad, assign) { const im = new Image(); im.onload = () => { assign(im); ok(); }; im.onerror = bad; im.src = url; }
+players.forEach(p => fileRow($('imgRows'), { label:`Player ${p.i + 1} target`, color:p.color, accept:'image/*', btn:'Choose PNG', none:TARGET_FILES[p.i],
+  onFile:(u, ok, bad) => loadImage(u, ok, bad, im => custom.target[p.i] = im), onClear:() => custom.target[p.i] = null }));
+fileRow($('vidRows'), { label:'All players', color:'#ffffff', accept:'video/*', btn:'Choose video',
+  onFile:(u, ok) => { videos.all = u; ok(); }, onClear:() => videos.all = null });
+players.forEach(p => fileRow($('vidRows'), { label:`Player ${p.i + 1} only`, color:p.color, accept:'video/*', btn:'Choose video',
+  onFile:(u, ok) => { videos.p[p.i] = u; ok(); }, onClear:() => videos.p[p.i] = null }));
+
+/* start card */
+$('startBtn').onclick = () => { started = true; $('start').hidden = true; cv.focus(); };
+})();
+</script>
+
+</body></html>
