@@ -1,14 +1,18 @@
 /*
   Orchard Pick — ESP32 arcade controller
   --------------------------------------
-  The ESP32 shows up as a Bluetooth gamepad. Orchard Pick already reads gamepads:
-    joystick      -> move   (same as the arrow keys)
-    arcade button -> pick   (same as Space)
-  The first gamepad connected controls player 1 (yellow), the second controls player 2, and so on.
+  The ESP32 shows up as a Bluetooth keyboard and types the keys Orchard Pick already uses
+  for player 1 (yellow):
+    joystick      -> arrow keys  (diagonals press two arrows at once)
+    arcade button -> Space       (pick)
+  Works on iPad, Mac and anything else that accepts a Bluetooth keyboard.
 
   Library (Arduino IDE -> Tools -> Manage Libraries):
-    "ESP32-BLE-Gamepad" by lemmingDev   (also install "NimBLE-Arduino" if the IDE asks)
+    "NimBLE-Arduino" by h2zero
   Board: Tools -> Board -> esp32 -> "ESP32 Dev Module" (or your exact board)
+
+  Pairing: in Bluetooth settings, connect to "Orchard Pick Keys".
+  If the device was paired before as "Orchard Pick Pad" (the old gamepad version), "Forget" that one first.
 
   Wiring
     Joystick module (KY-023 style, 5 pins)
@@ -33,7 +37,8 @@
   they stop working while the radio is on. Buttons are digital, so they can use any of them.
 */
 
-#include <BleGamepad.h>
+#include <NimBLEDevice.h>
+#include <NimBLEHIDDevice.h>
 
 // ---------- pins ----------
 const int PIN_JOY_X   = 34;
@@ -45,24 +50,37 @@ const int PIN_LED     = 26;   // button LED: HIGH = lit
 // ---------- tuning ----------
 const bool  INVERT_X  = false;   // flip if left/right is backwards
 const bool  INVERT_Y  = false;   // flip if up/down is backwards
-const float DEADZONE  = 0.08;    // fraction of stick travel ignored around the centre (the game adds its own too)
-const bool  DEBUG     = false;   // true = print stick/button readings to Serial Monitor (115200 baud)
+const float PRESS     = 0.5;     // push the stick this far (0–1) to press an arrow key...
+const float RELEASE   = 0.35;    // ...and let it back under this to release it (stops flicker at the edge)
+const bool  DEBUG     = false;   // true = print stick/key readings to Serial Monitor (115200 baud)
 
-const int ADC_MAX  = 4095;       // ESP32 analog reads are 12-bit
-const int AXIS_MAX = 32767;      // gamepad axis range 0..32767, centre 16384
-const int AXIS_MID = AXIS_MAX / 2 + 1;
+// Keep the name 20 characters or less: longer names don't fit in the Bluetooth advert, and devices won't list it
+const char* DEVICE_NAME = "Orchard Pick Keys";
 
-// Keep the name 18 characters or less: longer names don't fit in the Bluetooth advert, and the Mac won't list it
-BleGamepad bleGamepad("Orchard Pick Pad", "DIY", 100);
+const int ADC_MAX = 4095;        // ESP32 analog reads are 12-bit
+
+// USB HID key codes
+const uint8_t KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52, KEY_SPACE = 0x2C;
+
+// Standard keyboard: 1 modifier byte, 1 reserved byte, up to 6 keys held at once, plus the caps-lock style LED output
+const uint8_t REPORT_MAP[] = {
+  0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01,              // Generic Desktop, Keyboard, collection, report ID 1
+  0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01,
+  0x75, 0x01, 0x95, 0x08, 0x81, 0x02,                          //   modifier keys (8 bits)
+  0x95, 0x01, 0x75, 0x08, 0x81, 0x01,                          //   reserved byte
+  0x95, 0x05, 0x75, 0x01, 0x05, 0x08, 0x19, 0x01, 0x29, 0x05,
+  0x91, 0x02, 0x95, 0x01, 0x75, 0x03, 0x91, 0x01,              //   keyboard LEDs (output, ignored)
+  0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07,
+  0x19, 0x00, 0x29, 0x65, 0x81, 0x00,                          //   6 key codes
+  0xC0
+};
+
+NimBLEServer* server;
+NimBLECharacteristic* input;
 
 int centerX, centerY;            // resting stick position, measured at startup
-int16_t lastX = -1, lastY = -1;
-bool lastPick = false;
-
-// Small jitter is ignored, but always send the snap back to centre so the player stops cleanly
-bool axisChanged(int16_t a, int16_t b) {
-  return abs(a - b) > 200 || (a != b && (a == AXIS_MID || b == AXIS_MID));
-}
+bool left, right, up, down;      // which arrows are held right now
+uint8_t lastReport[8];
 
 // Average a few reads to smooth out ADC noise
 int readAvg(int pin) {
@@ -71,15 +89,16 @@ int readAvg(int pin) {
   return sum / 8;
 }
 
-// Raw ADC reading -> gamepad axis value, scaled separately on each side of the measured centre
-int16_t toAxis(int raw, int center, bool invert) {
+// Raw ADC reading -> -1..1, scaled separately on each side of the measured centre
+float stick(int raw, int center, bool invert) {
   float v = raw < center ? (float)(raw - center) / center
-                         : (float)(raw - center) / (ADC_MAX - center);   // -1..1
-  if (fabs(v) < DEADZONE) v = 0;
-  else v = (v - copysign(DEADZONE, v)) / (1 - DEADZONE);                // rescale so motion starts smoothly past the deadzone
-  if (invert) v = -v;
-  v = constrain(v, -1.0f, 1.0f);
-  return AXIS_MID + (int)(v * (v < 0 ? AXIS_MID : AXIS_MAX - AXIS_MID));
+                         : (float)(raw - center) / (ADC_MAX - center);
+  return constrain(invert ? -v : v, -1.0f, 1.0f);
+}
+
+// An arrow presses past PRESS and stays held until the stick drops back under RELEASE
+bool arrowHeld(bool held, float amount) {
+  return held ? amount > RELEASE : amount > PRESS;
 }
 
 void setup() {
@@ -96,15 +115,26 @@ void setup() {
   centerY = readAvg(PIN_JOY_Y);
   Serial.printf("Joystick centre: x=%d y=%d\n", centerX, centerY);
 
-  BleGamepadConfiguration cfg;
-  cfg.setAutoReport(false);   // we send one report per change instead of one per call
-  cfg.setButtonCount(1);
-  cfg.setHatSwitchCount(0);
-  cfg.setWhichAxes(true, true, false, false, false, false, false, false);   // X and Y only
-  cfg.setAxesMin(0);
-  cfg.setAxesMax(AXIS_MAX);
-  bleGamepad.begin(&cfg);
-  Serial.println("Waiting for Bluetooth pairing as \"Orchard Pick Pad\"...");
+  NimBLEDevice::init(DEVICE_NAME);
+  NimBLEDevice::setSecurityAuth(true, false, false);   // remember the pairing, no PIN needed
+  server = NimBLEDevice::createServer();
+  server->advertiseOnDisconnect(true);                 // so the iPad/Mac can reconnect after a drop
+
+  NimBLEHIDDevice* hid = new NimBLEHIDDevice(server);
+  input = hid->getInputReport(1);
+  hid->getOutputReport(1);
+  hid->setManufacturer("DIY");
+  hid->setPnp(0x02, 0xE502, 0xA111, 0x0210);
+  hid->setHidInfo(0x00, 0x01);
+  hid->setReportMap((uint8_t*)REPORT_MAP, sizeof(REPORT_MAP));
+  server->start();
+
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->setAppearance(HID_KEYBOARD);
+  adv->addServiceUUID(hid->getHidService()->getUUID());
+  adv->setName(DEVICE_NAME);
+  adv->start();
+  Serial.printf("Waiting for Bluetooth pairing as \"%s\"...\n", DEVICE_NAME);
 }
 
 void loop() {
@@ -112,20 +142,34 @@ void loop() {
   bool pick = digitalRead(PIN_BUTTON) == LOW || digitalRead(PIN_JOY_SW) == LOW;
   digitalWrite(PIN_LED, pick ? LOW : HIGH);   // light goes out while held, even before pairing
 
-  if (!bleGamepad.isConnected()) { delay(10); return; }
-
-  int16_t x = toAxis(readAvg(PIN_JOY_X), centerX, INVERT_X);
-  int16_t y = toAxis(readAvg(PIN_JOY_Y), centerY, INVERT_Y);
-
-  // Only send when something changed
-  if (axisChanged(x, lastX) || axisChanged(y, lastY) || pick != lastPick) {
-    bleGamepad.setX(x);
-    bleGamepad.setY(y);
-    if (pick) bleGamepad.press(BUTTON_1); else bleGamepad.release(BUTTON_1);
-    bleGamepad.sendReport();
-    lastX = x; lastY = y; lastPick = pick;
-    if (DEBUG) Serial.printf("x=%6d y=%6d pick=%d\n", x, y, pick);
+  if (server->getConnectedCount() == 0) {
+    memset(lastReport, 0, sizeof(lastReport));   // start fresh on the next connection
+    delay(10);
+    return;
   }
 
-  delay(10);   // ~100 updates per second; also debounces the button
+  float x = stick(readAvg(PIN_JOY_X), centerX, INVERT_X);
+  float y = stick(readAvg(PIN_JOY_Y), centerY, INVERT_Y);
+  left  = arrowHeld(left,  -x);
+  right = arrowHeld(right,  x);
+  up    = arrowHeld(up,    -y);
+  down  = arrowHeld(down,   y);
+
+  uint8_t report[8] = {0};
+  int n = 2;   // key codes start after the modifier and reserved bytes
+  if (left)  report[n++] = KEY_LEFT;
+  if (right) report[n++] = KEY_RIGHT;
+  if (up)    report[n++] = KEY_UP;
+  if (down)  report[n++] = KEY_DOWN;
+  if (pick)  report[n++] = KEY_SPACE;
+
+  // Only send when a key goes down or up
+  if (memcmp(report, lastReport, sizeof(report)) != 0) {
+    input->setValue(report, sizeof(report));
+    input->notify();
+    memcpy(lastReport, report, sizeof(report));
+    if (DEBUG) Serial.printf("x=%5.2f y=%5.2f  L%d R%d U%d D%d  space=%d\n", x, y, left, right, up, down, pick);
+  }
+
+  delay(10);   // ~100 checks per second; also debounces the button
 }
