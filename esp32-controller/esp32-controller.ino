@@ -2,9 +2,9 @@
   Orchard Pick — ESP32 arcade controller
   --------------------------------------
   The ESP32 shows up as a Bluetooth keyboard and types the keys Orchard Pick already uses
-  for player 1 (yellow):
-    joystick      -> arrow keys  (diagonals press two arrows at once)
-    arcade button -> Space       (pick)
+  for player 2 (blue):
+    joystick      -> W A S D  (diagonals press two at once)
+    arcade button -> E        (pick)
   Works on iPad, Mac and anything else that accepts a Bluetooth keyboard.
 
   Library (Arduino IDE -> Tools -> Manage Libraries):
@@ -50,7 +50,7 @@ const int PIN_LED     = 26;   // button LED: HIGH = lit
 // ---------- tuning ----------
 const bool  INVERT_X  = false;   // flip if left/right is backwards
 const bool  INVERT_Y  = false;   // flip if up/down is backwards
-const float PRESS     = 0.5;     // push the stick this far (0–1) to press an arrow key...
+const float PRESS     = 0.5;     // push the stick this far (0–1) to press a direction key...
 const float RELEASE   = 0.35;    // ...and let it back under this to release it (stops flicker at the edge)
 const bool  DEBUG     = false;   // true = print stick/key readings to Serial Monitor (115200 baud)
 
@@ -59,8 +59,8 @@ const char* DEVICE_NAME = "Orchard Pick Keys";
 
 const int ADC_MAX = 4095;        // ESP32 analog reads are 12-bit
 
-// USB HID key codes
-const uint8_t KEY_RIGHT = 0x4F, KEY_LEFT = 0x50, KEY_DOWN = 0x51, KEY_UP = 0x52, KEY_SPACE = 0x2C;
+// USB HID key codes for the blue player's keys (W A S D move, E picks)
+const uint8_t KEY_UP = 0x1A, KEY_LEFT = 0x04, KEY_DOWN = 0x16, KEY_RIGHT = 0x07, KEY_PICK = 0x08;
 
 // Standard keyboard: 1 modifier byte, 1 reserved byte, up to 6 keys held at once, plus the caps-lock style LED output
 const uint8_t REPORT_MAP[] = {
@@ -79,7 +79,7 @@ NimBLEServer* server;
 NimBLECharacteristic* input;
 
 int centerX, centerY;            // resting stick position, measured at startup
-bool left, right, up, down;      // which arrows are held right now
+bool left, right, up, down;      // which directions are held right now
 uint8_t lastReport[8];
 
 // Average a few reads to smooth out ADC noise
@@ -96,8 +96,8 @@ float stick(int raw, int center, bool invert) {
   return constrain(invert ? -v : v, -1.0f, 1.0f);
 }
 
-// An arrow presses past PRESS and stays held until the stick drops back under RELEASE
-bool arrowHeld(bool held, float amount) {
+// A direction presses past PRESS and stays held until the stick drops back under RELEASE
+bool directionHeld(bool held, float amount) {
   return held ? amount > RELEASE : amount > PRESS;
 }
 
@@ -150,10 +150,10 @@ void loop() {
 
   float x = stick(readAvg(PIN_JOY_X), centerX, INVERT_X);
   float y = stick(readAvg(PIN_JOY_Y), centerY, INVERT_Y);
-  left  = arrowHeld(left,  -x);
-  right = arrowHeld(right,  x);
-  up    = arrowHeld(up,    -y);
-  down  = arrowHeld(down,   y);
+  left  = directionHeld(left,  -x);
+  right = directionHeld(right,  x);
+  up    = directionHeld(up,    -y);
+  down  = directionHeld(down,   y);
 
   uint8_t report[8] = {0};
   int n = 2;   // key codes start after the modifier and reserved bytes
@@ -161,14 +161,14 @@ void loop() {
   if (right) report[n++] = KEY_RIGHT;
   if (up)    report[n++] = KEY_UP;
   if (down)  report[n++] = KEY_DOWN;
-  if (pick)  report[n++] = KEY_SPACE;
+  if (pick)  report[n++] = KEY_PICK;
 
   // Only send when a key goes down or up
   if (memcmp(report, lastReport, sizeof(report)) != 0) {
     input->setValue(report, sizeof(report));
     input->notify();
     memcpy(lastReport, report, sizeof(report));
-    if (DEBUG) Serial.printf("x=%5.2f y=%5.2f  L%d R%d U%d D%d  space=%d\n", x, y, left, right, up, down, pick);
+    if (DEBUG) Serial.printf("x=%5.2f y=%5.2f  L%d R%d U%d D%d  pick=%d\n", x, y, left, right, up, down, pick);
   }
 
   delay(10);   // ~100 checks per second; also debounces the button

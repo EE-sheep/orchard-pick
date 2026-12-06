@@ -149,10 +149,11 @@ const store = {
 
 /* ---------- settings ---------- */
 const DEFAULTS = { mode:'magnet', speed:650, snap:90, pull:5, pick:95, breakDelay:0.08, respawn:1.2, shift:150,
-  fruitSize:118, targetSize:175, effectSize:340, blend:'screen', badges:true };
+  fruitSize:118, targetSize:175, effectSize:340, blend:'screen', badges:false };
 const settings = Object.assign({}, DEFAULTS, store.get('op.settings', {}));
 if (!store.get('op.v2', false)) { settings.respawn = DEFAULTS.respawn; store.set('op.v2', true); store.set('op.settings', settings); }
 if (!store.get('op.v3', false)) { ['snap','pull','pick','breakDelay','shift'].forEach(k => settings[k] = DEFAULTS[k]); store.set('op.v3', true); store.set('op.settings', settings); }
+if (!store.get('op.v4', false)) { settings.badges = DEFAULTS.badges; store.set('op.v4', true); store.set('op.settings', settings); }
 const saveSettings = () => store.set('op.settings', settings);
 
 /* ---------- players ---------- */
