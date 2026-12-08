@@ -163,7 +163,7 @@ const PLAYERS = [
   { color:'#DDF283', keys:{up:'KeyI',down:'KeyK',left:'KeyJ',right:'KeyL',pick:'KeyO'}, label:['I J K L','O'] },
   { color:'#F4A6EE', keys:{up:'KeyT',down:'KeyG',left:'KeyF',right:'KeyH',pick:'KeyY'}, label:['T F G H','Y'] },
 ];
-const START_POS = [[380,780],[760,780],[1160,780],[1540,780]];
+const START_POS = [[380,920],[760,920],[1160,920],[1540,920]];   // y = GROUND - 40, the lowest a target can go
 const players = PLAYERS.map((d, i) => ({ ...d, i, x:START_POS[i][0], y:START_POS[i][1], lock:null, hold:0, cool:0, pop:0,
   wobble:0, score:0, prevPick:false, hopT:0, wasActive:false, ignore:null, ignoreT:0, lockFx:0, nx:0, ny:0 }));
 
