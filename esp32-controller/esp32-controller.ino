@@ -48,7 +48,7 @@ const int PIN_JOY_SW  = 27;   // optional: pressing the stick down also picks
 const int PIN_LED     = 26;   // button LED: HIGH = lit
 
 // ---------- tuning ----------
-const bool  INVERT_X  = false;   // flip if left/right is backwards
+const bool  INVERT_X  = true;    // true: left/right swapped to match the mirrored Pepper's ghost reflection
 const bool  INVERT_Y  = false;   // flip if up/down is backwards
 const float PRESS     = 0.5;     // push the stick this far (0–1) to press a direction key...
 const float RELEASE   = 0.35;    // ...and let it back under this to release it (stops flicker at the edge)
