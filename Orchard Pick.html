@@ -133,6 +133,9 @@ kbd{font:600 12px ui-monospace,Menlo,monospace;background:var(--panel-2);border:
   </div>
 
   <h3>Game</h3>
+  <div class="stack" style="margin-bottom:12px">
+    <label class="check"><input type="checkbox" id="c-mirrorX"> Swap left/right controls (for a mirrored Pepper's ghost display)</label>
+  </div>
   <div class="btns"><button class="btn" id="resetScores">Reset scores</button><button class="btn" id="resetSettings">Reset settings</button></div>
 </aside>
 
@@ -149,11 +152,12 @@ const store = {
 
 /* ---------- settings ---------- */
 const DEFAULTS = { mode:'magnet', speed:650, snap:90, pull:5, pick:95, breakDelay:0.08, respawn:1.2, shift:150,
-  fruitSize:118, targetSize:175, effectSize:340, blend:'screen', badges:false };
+  fruitSize:118, targetSize:175, effectSize:340, blend:'screen', badges:false, mirrorX:true };
 const settings = Object.assign({}, DEFAULTS, store.get('op.settings', {}));
 if (!store.get('op.v2', false)) { settings.respawn = DEFAULTS.respawn; store.set('op.v2', true); store.set('op.settings', settings); }
 if (!store.get('op.v3', false)) { ['snap','pull','pick','breakDelay','shift'].forEach(k => settings[k] = DEFAULTS[k]); store.set('op.v3', true); store.set('op.settings', settings); }
 if (!store.get('op.v4', false)) { settings.badges = DEFAULTS.badges; store.set('op.v4', true); store.set('op.settings', settings); }
+if (!store.get('op.v5', false)) { settings.mirrorX = DEFAULTS.mirrorX; store.set('op.v5', true); store.set('op.settings', settings); }
 const saveSettings = () => store.set('op.settings', settings);
 
 /* ---------- players ---------- */
@@ -251,6 +255,7 @@ function readInput(p) {
     if (b(14)) x -= 1; if (b(15)) x += 1; if (b(12)) y -= 1; if (b(13)) y += 1;
     if (b(0) || b(1) || b(2) || b(3)) pick = true;
   }
+  if (settings.mirrorX) x = -x;   // the Pepper's ghost reflection shows the screen mirrored
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   return { x, y, pick, m: Math.min(1, m) };
 }
@@ -623,6 +628,7 @@ function syncMode() {
 syncMode();
 $('blend').value = settings.blend; $('blend').onchange = e => { settings.blend = e.target.value; saveSettings(); };
 $('c-badges').checked = settings.badges; $('c-badges').onchange = e => { settings.badges = e.target.checked; saveSettings(); };
+$('c-mirrorX').checked = settings.mirrorX; $('c-mirrorX').onchange = e => { settings.mirrorX = e.target.checked; saveSettings(); };
 $('c-edit').onchange = e => { editMode = e.target.checked; if (editMode) spots.forEach(s => { s.state = 'ready'; s.scale = 1; s.x = s.hx; s.y = s.hy; }); };
 $('resetLayout').onclick = () => { spots = DEFAULT_LAYOUT.map(s => mkSpot(s.x, s.y, s.type)); players.forEach(p => p.lock = null); saveLayout(); };
 $('copyLayout').onclick = () => {
@@ -634,7 +640,7 @@ $('resetScores').onclick = () => players.forEach(p => p.score = 0);
 $('resetSettings').onclick = () => {
   Object.assign(settings, DEFAULTS); saveSettings();
   Object.keys(FORMAT).forEach(k => { $('s-' + k).value = settings[k]; $('o-' + k).textContent = FORMAT[k](settings[k]); });
-  $('blend').value = settings.blend; $('c-badges').checked = settings.badges; syncMode();
+  $('blend').value = settings.blend; $('c-badges').checked = settings.badges; $('c-mirrorX').checked = settings.mirrorX; syncMode();
 };
 saveLayout();
 
