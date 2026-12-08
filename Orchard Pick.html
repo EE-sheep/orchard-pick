@@ -127,7 +127,7 @@ kbd{font:600 12px ui-monospace,Menlo,monospace;background:var(--panel-2);border:
     <label class="check" for="editType" style="justify-content:space-between">New spot fruit
       <select id="editType"><option value="apple">Apple</option><option value="pear">Pear</option><option value="orange">Orange</option></select>
     </label>
-    <p class="hint">Click empty space to add a spot. Drag a spot to move it. Right-click or double-click a spot to delete it.</p>
+    <p class="hint">Tap or click empty space to add a spot. Drag a spot to move it. Press and hold a spot (or right-click it) to delete it.</p>
     <div class="btns"><button class="btn" id="copyLayout">Copy layout</button><button class="btn" id="resetLayout">Reset layout</button></div>
     <textarea id="layoutJson" readonly aria-label="Layout JSON"></textarea>
   </div>
@@ -536,7 +536,7 @@ function drawEditGuides() {
   });
   ctx.setLineDash([]);
   ctx.font = "600 24px Fredoka, 'Trebuchet MS', sans-serif"; ctx.fillStyle = '#FFD66B';
-  ctx.fillText('Editing spots: click to add, drag to move, right-click or double-click to delete', W / 2, 48);
+  ctx.fillText('Editing spots: tap to add, drag to move, press and hold to delete', W / 2, 48);
   ctx.restore();
 }
 
@@ -570,16 +570,26 @@ requestAnimationFrame(frame);
 function toLogical(e) { const r = cv.getBoundingClientRect(); return { x:(e.clientX - r.left - view.ox) / view.s, y:(e.clientY - r.top - view.oy) / view.s }; }
 const hitSpot = pt => nearest(pt.x, pt.y, settings.fruitSize * 0.55, null, () => true);
 let drag = null;
+// Touch screens have no right-click or double-click, so holding a spot still deletes it
+const HOLD_MS = 600, HOLD_SLOP = 20;
+let hold = null;
+const cancelHold = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
 cv.addEventListener('pointerdown', e => {
   cv.focus();
   if (!editMode) return;
   const pt = toLogical(e), s = hitSpot(pt);
   if (e.button === 2) { if (s) removeSpot(s); return; }
-  if (s) drag = s; else { const n = mkSpot(clamp(pt.x, 40, W - 40), clamp(pt.y, 40, GROUND - 40), $('editType').value); spots.push(n); drag = n; saveLayout(); }
+  if (s) { drag = s; hold = { pt, timer: setTimeout(() => { hold = null; drag = null; removeSpot(s); }, HOLD_MS) }; }
+  else { const n = mkSpot(clamp(pt.x, 40, W - 40), clamp(pt.y, 40, GROUND - 40), $('editType').value); spots.push(n); drag = n; saveLayout(); }
   cv.setPointerCapture(e.pointerId);
 });
-cv.addEventListener('pointermove', e => { if (!drag) return; const pt = toLogical(e); drag.x = drag.hx = clamp(pt.x, 40, W - 40); drag.y = drag.hy = clamp(pt.y, 40, GROUND - 40); });
-cv.addEventListener('pointerup', () => { if (drag) { drag = null; saveLayout(); } });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const pt = toLogical(e);
+  if (hold) { if (Math.hypot(pt.x - hold.pt.x, pt.y - hold.pt.y) < HOLD_SLOP) return; cancelHold(); }
+  drag.x = drag.hx = clamp(pt.x, 40, W - 40); drag.y = drag.hy = clamp(pt.y, 40, GROUND - 40);
+});
+cv.addEventListener('pointerup', () => { cancelHold(); if (drag) { drag = null; saveLayout(); } });
+cv.addEventListener('pointercancel', () => { cancelHold(); if (drag) { drag = null; saveLayout(); } });
 cv.addEventListener('dblclick', e => { if (!editMode) return; const s = hitSpot(toLogical(e)); if (s) removeSpot(s); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function removeSpot(s) { spots = spots.filter(x => x !== s); players.forEach(p => { if (p.lock === s) p.lock = null; }); saveLayout(); }
